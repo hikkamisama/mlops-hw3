@@ -1,0 +1,10 @@
+.env*
+!.env.example
+.venv/
+.cache/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pem
+*.log
+runs/

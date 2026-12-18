@@ -1,0 +1,61 @@
+name: nimbus-hw3
+x-service: &service
+  image: nimbus-hw3:1
+  build: .
+  environment: &env
+    DATABASE_URL: postgresql://nimbus:${DB_PASSWORD}@db/nimbus
+    DOMAIN_KEY: ${DOMAIN_KEY}
+    TOKEN_ALICE: ${TOKEN_ALICE}
+    TOKEN_ANTON: ${TOKEN_ANTON}
+    TOKEN_OLGA: ${TOKEN_OLGA}
+    TOKEN_BORIS: ${TOKEN_BORIS}
+  depends_on:
+    db:
+      condition: service_healthy
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: nimbus
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports: ["127.0.0.1:55331:5432"]
+    volumes: [state:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nimbus"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "5000"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
+  domain:
+    <<: *service
+    command: uvicorn nimbus.domain:app --host 0.0.0.0 --port 8081 --no-access-log
+    ports: ["127.0.0.1:55332:8081"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8081),1).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  agent:
+    <<: *service
+    profiles: [container]
+    environment:
+      <<: *env
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+      DOMAIN_URL: http://domain:8081
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-}
+      OPENROUTER_AUTH_SCHEME: ${OPENROUTER_AUTH_SCHEME:-}
+      OPENROUTER_EXTRA_HEADERS: ${OPENROUTER_EXTRA_HEADERS:-}
+      CONFIG: ${CONFIG:-baseline}
+    command: uvicorn nimbus.api:app --host 0.0.0.0 --port 8080 --no-access-log
+    ports: ["127.0.0.1:55330:8080"]
+    volumes: ["./.cache:/app/.cache:ro"]
+volumes:
+  state:

@@ -1,0 +1,23 @@
+[models]
+baseline = "qwen/qwen3.5-122b-a10b"
+candidate = "openai/gpt-6-sol"
+[limits]
+deadline = 35
+llm_timeout = 15
+http_timeout = 3
+parallel = 8
+tools = 5
+attempts = 2
+calls = 4
+input_bytes = 32000
+plan_tokens = 512
+answer_tokens = 640
+temperature = 0
+reasoning = false
+history_bytes = 2400
+memory_k = 3
+[retrieval]
+revision = "e8ed3b0c8bbf4fb6984c3de043bf7d2f4e5969ae"
+k = 5
+chunk_chars = 600
+lexical_weight = 0.45

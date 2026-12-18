@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!nimbus/
+!config/
+!data/
+!.cache/wheels/
+**/__pycache__/

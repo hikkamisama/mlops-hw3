@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NimbusDesk · Трассы</title>
+<style>
+  body { margin: 4vw auto; max-width: 1080px; padding: 0 16px; background: #f4f6fb; color: #152541; font: 16px/1.5 system-ui }
+  input, button { padding: 10px; border: 1px solid #becae0; border-radius: 6px; background: white }
+  button, summary, a { cursor: pointer; color: #153a83 }
+  button:hover, button:focus { background: #dce7fe }
+  main { display: grid; grid-template-columns: 280px 1fr; gap: 20px; margin-top: 24px }
+  nav button { width: 100%; margin-bottom: 5px; text-align: left; overflow-wrap: anywhere }
+  pre, p { white-space: pre-wrap; overflow-wrap: anywhere }
+  section { min-width: 0; background: white; padding: 20px; border-radius: 10px; align-self: start }
+  h2 { margin-top: 0 }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px }
+  th, td { padding: 6px; text-align: left; border-bottom: 1px solid #e0e6f4 }
+  @media (max-width: 700px) { main { display: block } nav { max-height: 160px; overflow: auto } }
+</style>
+<h1>NimbusDesk · Трассы</h1>
+<form>
+  <input type="password" id="key" placeholder="Токен пользователя" autocomplete="off" required>
+  <button>Мои запросы</button>
+</form>
+<main><nav></nav><section>Выберите запрос</section></main>
+<script>
+const panel = document.querySelector("section");
+const nav = document.querySelector("nav");
+function append(parent, tag, text = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  parent.append(element);
+  return element;
+}
+async function get(path) {
+  const token = document.querySelector("#key").value;
+  const res = await fetch(path, {headers: {Authorization: "Bearer " + token}});
+  if (!res.ok) throw Error("Нет доступа к запросам");
+  return res.json();
+}
+async function show(id) {
+  panel.replaceChildren();
+  const t = await get("/traces/" + id);
+  append(panel, "h2", t.config ? t.config + " · " + t.state : t.state);
+  if (!t.id) return;
+  if (t.otel_trace_id) {
+    const link = append(panel, "a", "Открыть в Jaeger ↗");
+    link.href = "http://127.0.0.1:16686/trace/" + t.otel_trace_id;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+  }
+  append(panel, "p", "Первый текст " + (t.ttft ?? "—") + " мс · Всего " + t.ms + " мс");
+  append(panel, "strong", t.question ?? "Подтверждение обращения");
+  append(panel, "p", t.answer || t.error || "Ответ отсутствует");
+  const table = append(panel, "table");
+  const header = append(table, "tr");
+  for (const label of ["Этап", "Состояние", "мс"]) append(header, "th", label);
+  const plan = t.llm.filter(x => x.stage === "plan");
+  const answer = t.llm.filter(x => x.stage === "answer");
+  for (const stage of [...plan, ...t.tools, ...answer]) {
+    const row = append(table, "tr");
+    for (const value of [stage.name ?? stage.stage, stage.state, stage.ms]) append(row, "td", value);
+  }
+  for (const hit of t.tools.flatMap(tool => tool.hits ?? [])) {
+    append(panel, "div", hit.ref + " · " + hit.score + " · " + hit.decision);
+  }
+  const details = append(panel, "details");
+  append(details, "summary", "Контекст и полная трасса");
+  append(details, "pre", JSON.stringify(t, null, 2));
+}
+function failure(error) { panel.textContent = error.message; }
+document.querySelector("form").onsubmit = async event => {
+  event.preventDefault();
+  nav.replaceChildren();
+  panel.textContent = "Выберите запрос";
+  try {
+    const rows = await get("/requests");
+    if (!rows.length) panel.textContent = "Нет запросов";
+    for (const r of rows) {
+      const label = [r.created.slice(11, 19), r.session, r.config, r.state].join(" · ");
+      append(nav, "button", label).onclick = () => show(r.id).catch(failure);
+    }
+  } catch (error) { failure(error); }
+};
+</script>
+</html>
